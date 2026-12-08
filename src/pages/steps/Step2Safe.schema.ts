@@ -33,7 +33,25 @@ const keyHolderSchema = z.object({
   role: z.string().optional(),
 });
 
-export const step2Schema = z
+/**
+ * 2026-12-08: saved drafts and unchecked radio groups can carry `null` for
+ * fields that are hidden in the current branch (e.g. provisionalCredit,
+ * safeMake, or a key holder's role). Zod's `.optional()` rejects `null`, so
+ * the form failed with "Please fix the highlighted fields" while nothing on
+ * screen was highlighted. Convert every `null` to `undefined` before parsing.
+ */
+function stripNulls(v: unknown): unknown {
+  if (v === null) return undefined;
+  if (Array.isArray(v)) return v.map(stripNulls);
+  if (typeof v === 'object' && v !== undefined) {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = stripNulls(val);
+    return out;
+  }
+  return v;
+}
+
+const step2BaseSchema = z
   .object({
     hasSmartSafe: z.enum(['yes', 'no'], { message: 'Pick one' }),
 
@@ -83,7 +101,9 @@ export const step2Schema = z
     }
   });
 
-export type Step2Values = z.infer<typeof step2Schema>;
+export const step2Schema = z.preprocess(stripNulls, step2BaseSchema) as unknown as typeof step2BaseSchema;
+
+export type Step2Values = z.infer<typeof step2BaseSchema>;
 
 export const step2Defaults: Step2Values = {
   hasSmartSafe: 'no',
