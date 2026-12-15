@@ -1,4 +1,3 @@
-import { supabase } from './supabase';
 import type { StepId } from '../types/onboarding';
 
 /**
@@ -15,6 +14,21 @@ import type { StepId } from '../types/onboarding';
  */
 
 const MOCK_AUTH_ENABLED = import.meta.env.VITE_MOCK_AUTH === 'true';
+const FUNCTIONS_URL =
+  import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') ||
+  'https://rqmtikbgkplxmmchyujo.supabase.co';
+
+/** Same lookup as stepService: the `?t=` URL param, then sessionStorage. */
+function readPortalToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromUrl = new URLSearchParams(window.location.search).get('t');
+  if (fromUrl) return fromUrl;
+  try {
+    return sessionStorage.getItem('nst_kickoff_token') || null;
+  } catch {
+    return null;
+  }
+}
 const MOCK_SYNC_KEY = 'nst_mock_sf_sync_status';
 
 export type SyncState = 'pending' | 'running' | 'succeeded' | 'failed' | 'dead';
@@ -89,11 +103,20 @@ export async function getSyncStatus(
     return summarize(Object.values(map));
   }
 
-  const { data, error } = await supabase.rpc('sf_sync_status_summary', {
-    p_account_id: accountId,
+  // The portal token is the auth. The server reads the account from the
+  // token, so the browser never asks for another account's status.
+  const token = readPortalToken();
+  if (!token) {
+    return { rows: [], allSynced: false, hasFailures: false, inProgress: false };
+  }
+  const resp = await fetch(`${FUNCTIONS_URL}/functions/v1/portal-sync-status`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token }),
   });
-  if (error) throw error;
-  return summarize((data ?? []) as StepSyncRow[]);
+  if (!resp.ok) throw new Error(`sync_status_http_${resp.status}`);
+  const data = (await resp.json().catch(() => ({}))) as { rows?: StepSyncRow[] };
+  return summarize(data.rows ?? []);
 }
 
 /**
