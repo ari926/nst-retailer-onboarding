@@ -21,10 +21,10 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { internalCallerOk, forbidden } from '../_shared/internal-auth.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const INTERNAL_SECRET = Deno.env.get('KICKOFF_INTERNAL_SECRET') ?? '';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -37,10 +37,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return json(204, {});
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
-  if (INTERNAL_SECRET) {
-    const provided = req.headers.get('x-internal-secret') ?? '';
-    if (provided !== INTERNAL_SECRET) return json(403, { error: 'forbidden' });
-  }
+  if (!(await internalCallerOk(req, 'onb_internal_send_kickoff_email'))) return forbidden();
 
   let body: { mode?: string; onboardingId?: string } = {};
   try {
