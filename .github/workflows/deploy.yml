@@ -31,6 +31,15 @@ jobs:
       - name: Build
         run: npx vite build
 
+      # GitHub Pages has no server-side routing. Serving index.html as the
+      # 404 page lets the app handle /login, /claim and /onboarding/* on a
+      # refresh or direct link. package.json's build script does the same
+      # copy, but this workflow calls vite directly.
+      - name: Add SPA fallback (404.html)
+        run: |
+          cp dist/index.html dist/404.html
+          test -s dist/404.html
+
       - name: Preserve CNAME and .nojekyll
         run: |
           echo 'onboard.nationalsecuretransport.com' > dist/CNAME
