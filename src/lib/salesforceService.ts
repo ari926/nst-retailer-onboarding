@@ -115,8 +115,19 @@ export async function getSyncStatus(
     body: JSON.stringify({ token }),
   });
   if (!resp.ok) throw new Error(`sync_status_http_${resp.status}`);
-  const data = (await resp.json().catch(() => ({}))) as { rows?: StepSyncRow[] };
-  return summarize(data.rows ?? []);
+  const data = (await resp.json().catch(() => ({}))) as {
+    rows?: Array<Pick<StepSyncRow, 'step_id' | 'sync_status'>>;
+  };
+  // The server returns only step and state; the other fields stay empty.
+  return summarize(
+    (data.rows ?? []).map((r) => ({
+      step_id: r.step_id,
+      sync_status: r.sync_status,
+      sf_object_id: null,
+      last_error: null,
+      attempts: 0,
+    })),
+  );
 }
 
 /**

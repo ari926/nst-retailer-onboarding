@@ -1,7 +1,7 @@
 // supabase/functions/portal-sync-status/index.ts
 //
-// Returns the Salesforce sync status rows for the retailer that owns the
-// portal token. Replaces the browser's direct call to the
+// Returns the Salesforce sync status (step and state only) for the retailer
+// that owns the portal token. Replaces the browser's direct call to the
 // sf_sync_status_summary RPC, which accepted any account id.
 //
 // Auth: deployed with verify_jwt=false. The token in the request body is the
@@ -32,14 +32,18 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
-  let body: { token?: unknown } = {};
+  let parsed: unknown;
   try {
-    body = await req.json();
+    parsed = await req.json();
   } catch {
     return json(400, { error: 'invalid_json' });
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return json(400, { error: 'invalid_body' });
+  }
+  const rawToken = (parsed as { token?: unknown }).token;
 
-  let token = typeof body.token === 'string' ? body.token.trim() : '';
+  let token = typeof rawToken === 'string' ? rawToken.trim() : '';
   if (!token) return json(400, { error: 'missing_token' });
   // Strip display-only 'hq_' prefix so lookups match the raw stored token.
   if (token.startsWith('hq_')) token = token.slice(3);
@@ -67,5 +71,11 @@ Deno.serve(async (req) => {
   });
   if (error) return json(500, { error: 'status_lookup_failed' });
 
-  return json(200, { rows: data ?? [] });
+  // Only the two fields the portal shows. Salesforce ids and error text stay
+  // server-side.
+  const rows = ((data ?? []) as Array<{ step_id: number; sync_status: string }>).map((r) => ({
+    step_id: r.step_id,
+    sync_status: r.sync_status,
+  }));
+  return json(200, { rows });
 });
