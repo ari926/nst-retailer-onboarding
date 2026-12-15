@@ -28,10 +28,12 @@
 //   - OPS_HANDOFF_CC_EMAILS         comma-separated list; defaults to the NST
 //                                    ops distribution (amanda, roger, doug,
 //                                    danny, robbie). Opp owner is auto-added.
-//   - OPS_HANDOFF_INTERNAL_SECRET   (optional) shared secret gate
+//   - Caller check: x-internal-secret must match Vault secret
+//     onb_internal_send_ops_handoff (see _shared/internal-auth.ts)
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { internalCallerOk, forbidden } from '../_shared/internal-auth.ts';
 import { getSalesforceAccessToken, sfRequest } from './sf-auth.ts';
 import { uploadHandoffPdf, getOpportunityOwner } from './sf-attach.ts';
 import {
@@ -62,7 +64,6 @@ const OPS_CC_EMAILS: string[] = (Deno.env.get('OPS_HANDOFF_CC_EMAILS') ?? '')
   .filter((s) => s.length > 0);
 const OPS_CC: string[] = OPS_CC_EMAILS.length > 0 ? OPS_CC_EMAILS : DEFAULT_OPS_CC;
 
-const INTERNAL_SECRET = Deno.env.get('OPS_HANDOFF_INTERNAL_SECRET') ?? '';
 
 const BACKOFF_SECONDS = [60, 300, 1200, 3600, 7200]; // 1m → 5m → 20m → 1h → 2h
 const BATCH_SIZE = 5;
@@ -443,10 +444,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return json(204, {});
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
 
-  if (INTERNAL_SECRET) {
-    const provided = req.headers.get('x-internal-secret') ?? '';
-    if (provided !== INTERNAL_SECRET) return json(403, { error: 'forbidden' });
-  }
+  if (!(await internalCallerOk(req, 'onb_internal_send_ops_handoff'))) return forbidden();
 
   let body: { mode?: string; onboardingId?: string } = {};
   try {

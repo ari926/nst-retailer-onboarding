@@ -36,6 +36,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { internalCallerOk, forbidden } from '../_shared/internal-auth.ts';
 
 type StepId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -674,6 +675,7 @@ function buildSfOperations(
 // ---- Main handler ----------------------------------------------------------
 
 Deno.serve(async (req) => {
+  if (!(await internalCallerOk(req, 'onb_internal_sf_sync'))) return forbidden();
   const startedAt = Date.now();
 
   // Connectivity probe: POST { mode: 'ping' } verifies SF auth + token without

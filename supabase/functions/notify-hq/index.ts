@@ -19,6 +19,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
+import { internalCallerOk, forbidden } from '../_shared/internal-auth.ts';
 import { hmacSign } from '../_shared/hmac.ts';
 
 const HQ_WEBHOOK_URL = Deno.env.get('HQ_PROGRESS_WEBHOOK_URL');
@@ -141,7 +142,8 @@ const STEP_NAMES: Record<number, string> = {
   7: 'first_pickup',
 };
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  if (!(await internalCallerOk(req, 'onb_internal_notify_hq'))) return forbidden();
   if (!HQ_WEBHOOK_URL || !PORTAL_WEBHOOK_SECRET) {
     return json(500, {
       error: 'env_not_configured',
