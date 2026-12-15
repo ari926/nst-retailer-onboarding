@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, Circle, Lock } from 'lucide-react';
-import { STEPS } from '../../types/onboarding';
+import { STEPS, type StepId } from '../../types/onboarding';
 import { useOnboardingStore } from '../../stores/onboardingStore';
 
 /**
@@ -10,7 +10,20 @@ import { useOnboardingStore } from '../../stores/onboardingStore';
  */
 export function Sidebar() {
   const { t } = useTranslation();
-  const getStepStatus = useOnboardingStore((s) => s.getStepStatus);
+  // Subscribe to the values the status depends on, not to the
+  // getStepStatus function. The function is a stable reference, so
+  // selecting it alone meant the list never redrew as steps finished.
+  const completedSteps = useOnboardingStore((s) => s.completedSteps);
+  const currentStep = useOnboardingStore((s) => s.currentStep);
+
+  const getStepStatus = (step: StepId) => {
+    if (completedSteps.includes(step)) return 'completed';
+    if (step === currentStep) return 'in_progress';
+    const allPreviousDone = STEPS.filter((s) => s.id < step).every((s) =>
+      completedSteps.includes(s.id),
+    );
+    return allPreviousDone ? 'available' : 'locked';
+  };
 
   return (
     <nav className="app-sidebar" aria-label="Onboarding steps">
